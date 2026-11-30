@@ -1,4 +1,4 @@
-from node:22-bookworm-slim
+FROM node:22-bookworm-slim
 
 WORKDIR /app
 
@@ -8,10 +8,12 @@ COPY prisma.config.ts ./
 
 ENV DIRECT_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 
-RUN npm ci 
+RUN npm ci
 
 COPY . .
 
-EXPOSE 5173 3000
+RUN npm run build
 
-CMD ["npm", "run", "dev"]
+EXPOSE 3000
+
+CMD ["npx", "tsx", "src/server.ts"]
