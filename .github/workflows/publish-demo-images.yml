@@ -1,0 +1,143 @@
+name: Publish demo images
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  workflow_dispatch:
+
+env:
+  SERVICES: "."
+  COMPOSE_FILE: demo/compose.yaml
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  check:
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check the compose file and the service folders
+        run: |
+          set -u
+          compose="${COMPOSE_FILE:-demo/compose.yaml}"
+          failed=0
+          fail() { echo "::error::$*"; failed=1; }
+          warn() { echo "::warning::$*"; }
+          scan="${RUNNER_TEMP:-/tmp}/compose-scan.txt"
+          : > "$scan"
+          if [ ! -f "$compose" ]; then
+            warn "$compose does not exist yet. That is fine for the first run: images are built either way."
+          else
+            awk '
+              { sub(/\r$/, "") }
+              /^[ \t]*(#.*)?$/ { next }
+              { match($0, /^ */); indent = RLENGTH }
+              indent == 0 { in_services = ($0 ~ /^services:/); next }
+              !in_services { next }
+              svc_indent == "" { svc_indent = indent }
+              indent == svc_indent { svc = $1; sub(/:.*/, "", svc); key_indent = ""; next }
+              key_indent == "" { key_indent = indent }
+              indent == key_indent {
+                key = $1; sub(/:.*/, "", key)
+                if (key == "build" || key == "ports" || key == "env_file")
+                  printf "BAD %d %s %s\n", NR, svc, key
+                if (key == "image") {
+                  v = $0
+                  sub(/^[^:]*:[ \t]*/, "", v)
+                  sub(/[ \t]+#.*$/, "", v)
+                  gsub(/["\047]/, "", v)
+                  printf "IMAGE %d %s %s\n", NR, svc, v
+                }
+              }
+            ' "$compose" > "$scan"
+            while read -r kind line svc value; do
+              case "$kind" in
+                BAD)
+                  case "$value" in
+                    build) fail "$compose line $line: service '$svc' has 'build:'." ;;
+                    env_file) fail "$compose line $line: service '$svc' has 'env_file:'." ;;
+                    ports) warn "$compose line $line: service '$svc' has 'ports:'." ;;
+                  esac
+                  ;;
+                IMAGE)
+                  lower="$(echo "$value" | tr '[:upper:]' '[:lower:]')"
+                  tag=""
+                  case "${value##*/}" in *:*) tag="${value##*:}" ;; esac
+                  ltag="$(echo "$tag" | tr '[:upper:]' '[:lower:]')"
+                  case "$lower:$ltag" in
+                    *"<"*|*">"*|*your-team*|*your-repo*|*:*todo*|*:*placeholder*|*:*changeme*|*:0123456789abcdef*)
+                      warn "$compose line $line: image of '$svc' looks like a placeholder ($value)." ;;
+                    ghcr.io/*)
+                      if [ -z "$tag" ] || [ "$tag" = "latest" ]; then
+                        warn "$compose line $line: image of '$svc' has no fixed tag ($value)."
+                      fi ;;
+                  esac
+                  ;;
+              esac
+            done < "$scan"
+          fi
+          for dir in $SERVICES; do
+            if [ ! -f "$dir/Dockerfile" ]; then
+              fail "SERVICES lists '$dir' but $dir/Dockerfile does not exist."
+            fi
+          done
+          for f in $(git ls-files | grep -E '(^|/)\.env(\.[^/]*)?$' | grep -Ev '\.(example|sample|template)$' || true); do
+            case "${f##*/}" in
+              .env|.env.local) fail "A .env file is committed: $f." ;;
+              *) warn "$f is committed." ;;
+            esac
+          done
+          exit "$failed"
+
+  publish:
+    needs: check
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: docker/setup-buildx-action@6524bf65af31da8d45b59e8c27de4bd072b392f5 # v3.8.0
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f567567 # v3.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push every service
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+          SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          owner="${OWNER,,}"
+          repo="${REPO,,}"
+          {
+            echo "### Images for your compose file"
+            echo
+            echo "Paste each line as the \`image:\` of the matching service."
+            echo
+            echo '```yaml'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for dir in $SERVICES; do
+            name="$(basename "$(realpath "$dir")")"
+            [ "$dir" = "." ] && name="app"
+            name="$(echo "$name" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-')"
+            image="ghcr.io/${owner}/${repo}-${name}:${SHA}"
+            echo "::group::Build ${image}"
+            docker buildx build \
+              --platform linux/amd64 \
+              --provenance=false \
+              --label "org.opencontainers.image.source=https://github.com/${REPOSITORY}" \
+              --tag "$image" \
+              --push \
+              "$dir"
+            echo "::endgroup::"
+            echo "# ${dir}" >> "$GITHUB_STEP_SUMMARY"
+            echo "image: ${image}" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "Public packages work as they are. For a private package, add a read-only token on the platform." >> "$GITHUB_STEP_SUMMARY"

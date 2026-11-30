@@ -1,6 +1,9 @@
 import { PrismaCourierHistoryRepository } from "./technical-services/dlv/PrismaCourierHistoryRepository";
 // For Node
 import "dotenv/config";
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
 import { createApp } from "./app";
 import { PrismaUserRepository } from "./technical-services/reg/PrismaUserRepository";
 import { BcryptPasswordHasher } from "./technical-services/reg/BcryptPasswordHasher";
@@ -48,7 +51,16 @@ const app = createApp({
   resetDatabase,
 });
 
+const distDir = path.resolve(process.cwd(), "dist");
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(distDir, "index.html"));
+  });
+}
+
 const PORT = Number(process.env.PORT ?? 3000);
-app.listen(PORT, () => {
-  console.log(`API listening on http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server listening on http://localhost:${PORT}`);
 });
