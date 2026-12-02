@@ -228,6 +228,71 @@ body {
   font-weight: 700;
 }
 
+.demo-accounts {
+  display: grid;
+  gap: 12px;
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid #F0E5D9;
+}
+
+.demo-accounts-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.demo-accounts-intro code {
+  color: var(--chocolate);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.demo-accounts-group {
+  display: grid;
+  gap: 6px;
+}
+
+.demo-accounts-group-label {
+  color: #A95123;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.demo-accounts-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.demo-chip {
+  padding: 6px 12px;
+  border: 1px solid var(--caramel);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--chocolate);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.demo-chip:hover {
+  border-color: var(--orange);
+  background: #FFF3E9;
+}
+
+.demo-chip:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
 .auth-switch {
   margin: 21px 0 0;
   padding-top: 18px;
@@ -291,6 +356,7 @@ body {
   .auth-form input,
   .auth-form select,
   .auth-submit,
+  .demo-chip,
   .auth-card a {
     transition: none;
   }
