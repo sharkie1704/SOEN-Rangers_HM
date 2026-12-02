@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { loginErrorMessage } from "../api/authErrorMessages";
 import PublicHeader from "../../pages/PublicHeader";
 import AuthWelcome from "./AuthWelcome";
+import DemoAccounts from "./DemoAccounts";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -36,6 +37,11 @@ export default function LoginPage() {
             {error && <p className="auth-error" role="alert">{error}</p>}
             <button className="auth-submit" type="submit">Log in</button>
           </form>
+          <DemoAccounts onSelect={(demoEmail, demoPassword) => {
+            setEmail(demoEmail);
+            setPassword(demoPassword);
+            setError(null);
+          }} />
           <p className="auth-switch">No account? <Link to="/register">Create one</Link></p>
         </section>
       </div>
